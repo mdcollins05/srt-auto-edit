@@ -282,46 +282,46 @@ def parse_srt(settings, file, dry_run, verbosity):
                     "removed",
                 )
 
-    if dry_run:
-        result["changed"] = result["modified"] != 0 or result["removed"] != 0
-        if len(new_subtitle_file) == 0:
-            result["changed"] = True
-            result["deleted"] = True
-            if verbosity >= V_NORMAL:
+    # Sorting can drop cues (e.g. zero duration) even when no rule fired.
+    # Preview the same list that apply mode would write.
+    before_sort = len(new_subtitle_file)
+    new_subtitle_file = list(srt.sort_and_reindex(new_subtitle_file))
+    skipped = before_sort - len(new_subtitle_file)
+    if skipped and verbosity >= V_NORMAL:
+        print("Sorting skipped {0} cue(s) in '{1}'".format(skipped, file))
+
+    if not new_subtitle_file:
+        result["changed"] = True
+        result["deleted"] = True
+        if verbosity >= V_NORMAL:
+            if dry_run:
                 print("No cues remain; '{0}' would be deleted".format(file))
-    else:
-        new_subtitle_file = list(srt.sort_and_reindex(new_subtitle_file))
-        # Checked before the write branch: a file every cue was removed from
-        # would otherwise be written back out as zero bytes.
-        if len(new_subtitle_file) == 0:
-            result["changed"] = True
-            result["deleted"] = True
-            if verbosity >= V_NORMAL:
+            else:
                 print("No cues remain; deleting '{0}'".format(file))
+        if not dry_run:
             os.remove(file)
-        elif (
-            result["modified"] != 0
-            or result["removed"] != 0
-            or new_subtitle_file != original_subtitles
+    elif (
+        result["modified"] != 0
+        or result["removed"] != 0
+        or new_subtitle_file != original_subtitles
+    ):
+        result["changed"] = True
+        if (
+            not (skipped or result["modified"] or result["removed"])
+            and verbosity >= V_NORMAL
         ):
-            result["changed"] = True
-            if (
-                result["modified"] == 0
-                and result["removed"] == 0
-                and verbosity >= V_NORMAL
-            ):
-                print(
-                    "Only changes to sorting and indexing found; No changes to subtitles detected in '{0}'".format(
-                        file
-                    )
+            print(
+                "Only changes to sorting and indexing found; No changes to subtitles detected in '{0}'".format(
+                    file
                 )
+            )
+        if not dry_run:
             if verbosity >= V_FILES:
                 print("Saving subtitle file {0}...".format(file))
             with open(file, "w", encoding="utf-8") as filehandler:
                 filehandler.write(srt.compose(new_subtitle_file))
-        else:
-            if verbosity >= V_FILES:
-                print("No changes to save")
+    elif not dry_run and verbosity >= V_FILES:
+        print("No changes to save")
 
     if verbosity >= V_FILES or (verbosity >= V_NORMAL and result["changed"]):
         if dry_run:
