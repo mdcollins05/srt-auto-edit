@@ -5,6 +5,8 @@ repos:
   - id: check-merge-conflict
   - id: check-added-large-files
   - id: end-of-file-fixer
+    # SRT fixtures include the blank line after the final cue.
+    exclude: '^test/data/.*\.srt$'
   - id: check-symlinks
   - id: check-json
   - id: check-yaml
