@@ -195,6 +195,13 @@ rm -f "$tmp_file"
 tmp_file=/tmp/reindex.srt
 cp "$EDGE_DIR/reindex.srt" "$tmp_file"
 reindex_log=/tmp/reindex.log
+python /app/srtautoedit.py -c "$CONFIG" "$tmp_file" >"$reindex_log" 2>&1
+if ! grep -q "files_changed=1" "$reindex_log" || ! diff -q "$tmp_file" "$EDGE_DIR/reindex.srt"; then
+    fail "dry-run must report reindexing without rewriting the file"
+    cat "$reindex_log"
+else
+    pass "dry-run reports reindexing without rewriting the file"
+fi
 python /app/srtautoedit.py -a -c "$CONFIG" "$tmp_file" >"$reindex_log" 2>&1 || true
 if ! grep -q "Only changes to sorting and indexing found" "$reindex_log"; then
     fail "reindex.srt didn't report a sorting/indexing-only change"
@@ -203,6 +210,18 @@ else
     diff_against "reindex.srt (sorted and reindexed)" "$tmp_file" "$EXPECTED_EDGE_DIR/reindex.srt"
 fi
 rm -f "$tmp_file" "$reindex_log"
+
+# Sorting skips zero-duration cues, even if no rule fired.
+tmp_file=/tmp/zero-duration.srt
+printf '1\n00:00:01,000 --> 00:00:01,000\nHello!\n\n' >"$tmp_file"
+preview=$(python /app/srtautoedit.py -c "$CONFIG" "$tmp_file")
+if [ ! -s "$tmp_file" ] || ! grep -q "files_changed=1 .*files_deleted=1" <<<"$preview"; then
+    fail "dry-run must predict deletion when sorting drops the last cue"
+    echo "$preview"
+else
+    pass "dry-run predicts deletion when sorting drops the last cue"
+fi
+rm -f "$tmp_file"
 
 # Unparseable input must be reported, counted, and left alone.
 tmp_file=/tmp/broken.srt
